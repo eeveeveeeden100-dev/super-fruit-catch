@@ -121,6 +121,30 @@
     display:flex;align-items:center;gap:7px;
   }
   .rule .ico{font-size:19px;display:inline-block;flex:none;}
+  /* 操作模式切換 */
+  .modeSwitch{
+    display:flex;align-items:center;gap:10px;margin-bottom:22px;
+    background:#fff;border-radius:16px;padding:6px;
+    box-shadow:0 3px 0 rgba(43,93,122,.12);
+  }
+  .modeSwitch button{
+    font-family:inherit;font-size:12.5px;font-weight:800;letter-spacing:.3px;
+    border:none;background:transparent;color:#7fa4b8;
+    padding:8px 15px;border-radius:11px;cursor:pointer;
+    transition:background .18s, color .18s, transform .18s;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .modeSwitch button:hover{color:#2b5d7a;}
+  .modeSwitch button.on{
+    background:linear-gradient(180deg,#ffc046,#f79d1c);
+    color:#5c3300;
+    box-shadow:0 2px 0 #d98a12, 0 4px 10px rgba(247,157,28,.35);
+  }
+  .modeSwitch button:active{transform:translateY(1px);}
+  .modeHint{
+    font-size:11.5px;color:#6a8ea3;font-weight:600;
+    margin:-12px 0 18px;text-align:center;line-height:1.5;max-width:300px;
+  }
   /* 蘋果圖示 */
   .rule .ico.apple{
     width:22px;height:21px;border-radius:50% 50% 48% 48%/58% 58% 42% 42%;
@@ -191,11 +215,19 @@
   <!-- 開始畫面 -->
   <div class="overlay" id="startScreen">
     <h1 class="title">超級接水果</h1>
-    <p class="subtitle">用滑鼠移動籃子，或直接<b>拖曳手指</b>接住掉下來的水果</p>
+    <p class="subtitle" id="startSub">用滑鼠移動籃子，或直接<b>拖曳手指</b>接住掉下來的水果</p>
     <div class="rules">
       <div class="rule"><span class="ico apple"></span>接 1 個 +1 分</div>
       <div class="rule"><span class="ico heart"></span>漏 3 次結束</div>
     </div>
+
+    <!-- 操作模式切換 -->
+    <div class="modeSwitch" id="modeSwitch">
+      <button type="button" data-mode="follow">滑鼠跟隨</button>
+      <button type="button" data-mode="drag">按住拖曳</button>
+    </div>
+    <p class="modeHint" id="modeHint"></p>
+
     <button class="btn" id="startBtn">開始遊戲</button>
     <div class="subtitle" style="margin:16px 0 0;font-size:12px;opacity:.7">
       <kbd>←</kbd> <kbd>→</kbd> 也能移動 · <kbd>空白鍵</kbd> 暫停
@@ -1169,7 +1201,7 @@ function startGame(){
   state.nextSpawn = 520;
   fruits = []; particles = []; popups = [];
   basket.x = W/2; basket.vx = 0; basket.targetX = W/2; basket.tilt = 0;
-  basket.usingPointer = false;
+  basket.usingPointer = (controlMode === 'follow');
   updateHUD();
   startScreen.classList.add('hide');
   overScreen.classList.add('hide');
@@ -1205,6 +1237,42 @@ document.getElementById('startBtn').addEventListener('click', startGame);
 document.getElementById('againBtn').addEventListener('click', startGame);
 document.getElementById('menuBtn').addEventListener('click', toMenu);
 
+/* ============ 操作模式 ============ */
+const MODE_KEY = 'sfc_ctrl_mode';
+let controlMode = 'follow';        // 'follow' = 滑鼠跟隨 / 'drag' = 按住拖曳
+
+try { controlMode = localStorage.getItem(MODE_KEY) === 'drag' ? 'drag' : 'follow'; } catch(_){}
+
+const modeSwitch = document.getElementById('modeSwitch');
+const modeHint = document.getElementById('modeHint');
+
+const MODE_TEXT = {
+  follow: '籃子會跟著滑鼠移動，最直覺。<br>手機請用手指在畫面上滑動。',
+  drag:   '按住滑鼠拖曳、或按住手指滑動來移動籃子。<br>單純點擊畫面不會移動。'
+};
+
+const startSub = document.getElementById('startSub');
+const SUB_TEXT = {
+  follow: '用滑鼠移動籃子，或直接<b>拖曳手指</b>接住掉下來的水果',
+  drag:   '<b>按住並拖曳</b>滑鼠或手指，把籃子移到水果下方'
+};
+function applyModeUI(){
+  modeSwitch.querySelectorAll('button').forEach(btn=>{
+    btn.classList.toggle('on', btn.dataset.mode === controlMode);
+  });
+  modeHint.innerHTML = MODE_TEXT[controlMode];
+  if (startSub) startSub.innerHTML = SUB_TEXT[controlMode];
+}
+function setMode(m){
+  controlMode = (m === 'drag') ? 'drag' : 'follow';
+  try { localStorage.setItem(MODE_KEY, controlMode); } catch(_){}
+  applyModeUI();
+}
+modeSwitch.querySelectorAll('button').forEach(btn=>{
+  btn.addEventListener('click', (e)=>{ e.stopPropagation(); setMode(btn.dataset.mode); });
+});
+applyModeUI();
+
 /* ============ 輸入：滑鼠 / 觸控 ============ */
 function pointerX(e){
   const r = canvas.getBoundingClientRect();
@@ -1219,8 +1287,6 @@ function onMove(e){
   basket.usingPointer = true;
   basket.targetX = pointerX(e);
 }
-
-/* 拖曳：指標移動即更新目標位置 */
 
 /* --- 拖曳判定：只有「按住並移動」才控制籃子，單純點擊不改變位置 --- */
 const DRAG_START_DIST = 10;      // 超過 10px 才算拖曳
@@ -1248,17 +1314,37 @@ function movePointer(e){
 }
 function endPointer(){ dragging = false; }
 
-canvas.addEventListener('mousedown', (e)=>{ e.preventDefault(); beginPointer(e.clientX, e.clientY); });
+canvas.addEventListener('mousedown', (e)=>{
+  e.preventDefault();
+  beginPointer(e.clientX, e.clientY);
+  // 跟隨模式：按下即定位（拖曳模式則需移動才生效）
+  if (controlMode === 'follow' && state.mode === 'playing'){
+    basket.usingPointer = true;
+    basket.targetX = pointerX(e);
+  }
+});
 canvas.addEventListener('mousemove', (e)=>{
-  if (e.buttons !== 0) { movePointer(e); }     // 按住拖曳
+  if (controlMode === 'follow'){
+    onMove(e);                    // 不需按鍵，滑鼠移到哪就跟到哪
+  } else if (e.buttons !== 0){
+    movePointer(e);               // 按住拖曳
+  }
 });
 window.addEventListener('mouseup', endPointer);
 
 canvas.addEventListener('touchstart', (e)=>{
   const t = e.touches[0]; if (!t) return;
   beginPointer(t.clientX, t.clientY);
+  if (controlMode === 'follow' && state.mode === 'playing'){
+    basket.usingPointer = true;
+    basket.targetX = (t.clientX - canvas.getBoundingClientRect().left) * (W / canvas.getBoundingClientRect().width);
+  }
 }, {passive:true});
-canvas.addEventListener('touchmove', (e)=>{ movePointer(e); e.preventDefault(); }, {passive:false});
+canvas.addEventListener('touchmove', (e)=>{
+  if (controlMode === 'follow'){ onMove(e); }
+  else { movePointer(e); }
+  e.preventDefault();
+}, {passive:false});
 canvas.addEventListener('touchend', endPointer, {passive:true});
 canvas.addEventListener('touchcancel', endPointer, {passive:true});
 
