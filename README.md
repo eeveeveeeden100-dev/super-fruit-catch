@@ -2,6 +2,15 @@
 
 一款用純 HTML5 Canvas 打造的接水果遊戲，單一檔案、零依賴、免安裝。
 
+[![GitHub Pages](https://img.shields.io/badge/online-live-brightgreen)](https://eeveeveeeden100-dev.github.io/super-fruit-catch/)
+[![Play](https://img.shields.io/badge/Play%20Now-立即遊玩-orange)](https://eeveeveeeden100-dev.github.io/super-fruit-catch/)
+
+## 🔗 線上遊玩
+
+**https://eeveeveeeden100-dev.github.io/super-fruit-catch/**
+
+由 GitHub Pages 託管，手機與桌機皆可直接開啟遊玩。
+
 ![遊戲預覽](preview.png)
 
 ## 玩法規則
