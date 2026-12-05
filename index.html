@@ -3,19 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>超級接水果 · Super Fruit Catch</title>
-<meta name="description" content="一款純 HTML5 Canvas 打造的接水果遊戲。接到水果 +1 分，漏接 3 次結束。支援滑鼠、觸控與鍵盤操作。">
-<meta name="theme-color" content="#7ec8f5">
-<meta property="og:type" content="website">
-<meta property="og:title" content="超級接水果 · Super Fruit Catch">
-<meta property="og:description" content="接到水果 +1 分，漏接 3 次結束。純 HTML5 Canvas，零依賴，免安裝。">
-<meta property="og:image" content="preview.png">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="超級接水果 · Super Fruit Catch">
-<meta name="twitter:description" content="接到水果 +1 分，漏接 3 次結束。純 HTML5 Canvas，零依賴，免安裝。">
-<meta name="twitter:image" content="preview.png">
-<link rel="icon" type="image/png" href="favicon.png">
-<link rel="apple-touch-icon" href="favicon.png">
+<title>超級接水果</title>
 <style>
   :root{
     --sky1:#8fd6ff;
@@ -776,10 +764,14 @@ function update(dt){
     else basket.vx *= Math.pow(0.90, dt/16);
     basket.x += basket.vx * dt;
   } else {
-    // 指標控制：平滑跟隨
+    // 指標控制：平滑跟隨（限制最大速度，杜絕瞬移）
     const k = 1 - Math.pow(0.0009, dt/16);
     const prev = basket.x;
-    basket.x += (basket.targetX - basket.x) * k;
+    let step = (basket.targetX - basket.x) * k;
+    const maxStep = FOLLOW_MAX_V * dt;
+    if (step >  maxStep) step =  maxStep;
+    if (step < -maxStep) step = -maxStep;
+    basket.x += step;
     basket.vx = (basket.x - prev) / Math.max(dt, 1);
   }
   const halfW = basket.w/2;
@@ -1219,15 +1211,56 @@ function pointerX(e){
   const cx = (e.touches && e.touches[0]) ? e.touches[0].clientX : e.clientX;
   return (cx - r.left) * (W / r.width);
 }
+// 最大跟隨速度（px/ms）：避免點擊畫面時籃子瞬間「傳送」過去
+const FOLLOW_MAX_V = 1.15;
+
 function onMove(e){
   if (state.mode !== 'playing') return;
   basket.usingPointer = true;
   basket.targetX = pointerX(e);
 }
-canvas.addEventListener('mousemove', onMove);
-canvas.addEventListener('touchstart', (e)=>{ onMove(e); }, {passive:true});
-canvas.addEventListener('touchmove', (e)=>{ onMove(e); e.preventDefault(); }, {passive:false});
-canvas.addEventListener('mousedown', onMove);
+
+/* 拖曳：指標移動即更新目標位置 */
+
+/* --- 拖曳判定：只有「按住並移動」才控制籃子，單純點擊不改變位置 --- */
+const DRAG_START_DIST = 10;      // 超過 10px 才算拖曳
+let dragging = false;            // 是否正在拖曳
+let downX = 0, downY = 0;        // 按下時的座標
+let lastPointerX = 0;            // 最近一次指標位置
+
+function beginPointer(x, y){
+  dragging = false;
+  downX = x; downY = y;
+}
+function movePointer(e){
+  const r = canvas.getBoundingClientRect();
+  const pt = (e.touches && e.touches[0]) ? e.touches[0] : e;
+  const x = pt.clientX, y = pt.clientY;
+  lastPointerX = (x - r.left) * (W / r.width);
+  if (!dragging){
+    // 尚未超過門檻 → 視為點擊，不移動籃子
+    if (Math.hypot(x - downX, y - downY) < DRAG_START_DIST) return;
+    dragging = true;
+  }
+  if (state.mode !== 'playing') return;
+  basket.usingPointer = true;
+  basket.targetX = lastPointerX;
+}
+function endPointer(){ dragging = false; }
+
+canvas.addEventListener('mousedown', (e)=>{ e.preventDefault(); beginPointer(e.clientX, e.clientY); });
+canvas.addEventListener('mousemove', (e)=>{
+  if (e.buttons !== 0) { movePointer(e); }     // 按住拖曳
+});
+window.addEventListener('mouseup', endPointer);
+
+canvas.addEventListener('touchstart', (e)=>{
+  const t = e.touches[0]; if (!t) return;
+  beginPointer(t.clientX, t.clientY);
+}, {passive:true});
+canvas.addEventListener('touchmove', (e)=>{ movePointer(e); e.preventDefault(); }, {passive:false});
+canvas.addEventListener('touchend', endPointer, {passive:true});
+canvas.addEventListener('touchcancel', endPointer, {passive:true});
 
 /* 點擊畫面：暫停中則繼續 */
 wrap.addEventListener('click', (e)=>{
